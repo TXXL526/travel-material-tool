@@ -119,6 +119,53 @@ const DEFAULT_KEYS = {
   pixabay: "",  // 例如 "12345678-abc..."（视频用，图片无需 key）
 };
 
+// 中国热门景点中英/拼音对照表：Pixabay 中文搜几乎失效，需要用英文/拼音
+// Wikimedia 中文搜效果好，所以图片用中文原词、视频用英文对照词
+const PLACE_ALIASES = {
+  '张家界':'Zhangjiajie', '九寨沟':'Jiuzhaigou', '丽江':'Lijiang Yunnan',
+  '大理':'Dali Yunnan', '香格里拉':'Shangri-La', '桂林':'Guilin', '阳朔':'Yangshuo',
+  '漓江':'Li River Guilin', '黄山':'Huangshan Mountain', '泰山':'Mount Tai',
+  '华山':'Mount Hua', '长城':'Great Wall China', '故宫':'Forbidden City',
+  '天安门':'Tiananmen', '西湖':'West Lake Hangzhou', '杭州':'Hangzhou',
+  '苏州':'Suzhou', '乌镇':'Wuzhen', '周庄':'Zhouzhuang', '凤凰古城':'Fenghuang Ancient Town',
+  '平遥':'Pingyao', '鼓浪屿':'Gulangyu', '厦门':'Xiamen', '三亚':'Sanya',
+  '海口':'Haikou', '哈尔滨':'Harbin', '雪乡':'China Snow Town', '长白山':'Changbai Mountain',
+  '呼伦贝尔':'Hulunbuir', '青海湖':'Qinghai Lake', '茶卡盐湖':'Chaka Salt Lake',
+  '敦煌':'Dunhuang', '莫高窟':'Mogao Caves', '嘉峪关':'Jiayuguan', '鸣沙山':'Mingsha Mountain',
+  '喀纳斯':'Kanas', '那拉提':'Nalati', '赛里木湖':'Sayram Lake', '伊犁':'Yili Xinjiang',
+  '喀什':'Kashgar', '吐鲁番':'Turpan', '天山':'Tianshan', '布达拉宫':'Potala Palace',
+  '拉萨':'Lhasa', '纳木错':'Namtso', '羊卓雍错':'Yamdrok Lake', '珠峰':'Mount Everest',
+  '林芝':'Nyingchi', '稻城亚丁':'Daocheng Yading', '色达':'Seda', '泸沽湖':'Lugu Lake',
+  '婺源':'Wuyuan', '景德镇':'Jingdezhen', '庐山':'Mount Lu', '三清山':'Sanqing Mountain',
+  '井冈山':'Jinggangshan', '武当山':'Wudang Mountain', '神农架':'Shennongjia',
+  '恩施':'Enshi', '腾冲':'Tengchong', '西双版纳':'Xishuangbanna', '大理古城':'Dali Old Town',
+  '重庆':'Chongqing', '成都':'Chengdu', '西安':'Xian', '兵马俑':'Terracotta Army',
+  '大雁塔':'Giant Wild Goose Pagoda', '华清池':'Huaqing Pool', '上海':'Shanghai',
+  '外滩':'The Bund Shanghai', '东方明珠':'Oriental Pearl Tower', '北京':'Beijing',
+  '颐和园':'Summer Palace', '天坛':'Temple of Heaven', '鸟巢':'Birds Nest Stadium',
+  '广州':'Guangzhou', '深圳':'Shenzhen', '珠海':'Zhuhai', '桂林山水':'Guilin Li River',
+  '张家界天门山':'Tianmen Mountain', '梵净山':'Fanjing Mountain', '黄果树':'Huangguoshu Waterfall',
+  '荔波':'Libo', '镇远':'Zhenyuan', '千户苗寨':'Miao Village', '肇兴侗寨':'Dong Village',
+  '兴义':'Xingyi', '万峰林':'Wanfenglin', '德天瀑布':'Detian Waterfall', '涠洲岛':'Weizhou Island',
+  '龙脊梯田':'Longji Rice Terraces', '元阳梯田':'Yuanyang Rice Terraces', '红河':'Honghe Yunnan',
+  '普者黑':'Puzhehei', '坝美':'Bamei', '罗平':'Luoping', '东川':'Dongchuan Red Land',
+  '梅里雪山':'Meili Snow Mountain', '玉龙雪山':'Jade Dragon Snow Mountain', '苍山':'Cangshan',
+  '洱海':'Erhai Lake', '沙溪':'Shaxi Ancient Town', '喜洲':'Xizhou', '双廊':'Shuanglang',
+  '虎跳峡':'Tiger Leaping Gorge', '普达措':'Pudacuo National Park', '松赞林寺':'Songzanlin Monastery',
+  '独克宗':'Dukezong Ancient Town', '稻城':'Daocheng', '亚丁':'Yading', '新都桥':'Xinduqiao',
+  '海螺沟':'Hailuogou', '四姑娘山':'Siguniang Mountain', '若尔盖':'Zoige', '九曲黄河':'Yellow River Bend',
+  '达古冰川':'Dagu Glacier', '毕棚沟':'Bipenggou', '四姑娘山':'Mount Siguniang',
+  '木格措':'Mugecuo', '康定':'Kangding', '泸定桥':'Luding Bridge', '稻城亚丁':'Daocheng Yading Nature Reserve',
+};
+
+function resolveQuery(raw){
+  raw = (raw || '').trim();
+  const hasChinese = /[一-龥]/.test(raw);
+  // 有对照表用英文/拼音（Pixabay 用），否则原词
+  const en = PLACE_ALIASES[raw] || raw;
+  return { zh: raw, en: en, hasChinese: hasChinese };
+}
+
 const ls = {
   get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
@@ -171,13 +218,16 @@ async function search(){
   const jobs = [];
   const errors = [];
 
-  // 图片：Wikimedia Commons（无需 key）
+  // 解析：中文输入 → 图片用中文原词(Wikimedia)，视频用英文对照(Pixabay)
+  const rq = resolveQuery(q);
+
+  // 图片：Wikimedia Commons（无需 key），中文搜索效果好
   if(currentType === '' || currentType === '图片'){
-    jobs.push(searchWikimedia(q).then(r => results.push(...r)).catch(e => errors.push('图片(Wikimedia)：'+e.message)));
+    jobs.push(searchWikimedia(rq.zh).then(r => results.push(...r)).catch(e => errors.push('图片(Wikimedia)：'+e.message)));
   }
-  // 视频：Pixabay
+  // 视频：Pixabay，用英文/拼音关键词搜（中文搜失效）
   if(wantVideo && keys.pixabay){
-    jobs.push(searchPixabay(q, keys.pixabay).then(r => results.push(...r)).catch(e => errors.push('视频(Pixabay)：'+e.message)));
+    jobs.push(searchPixabay(rq.en, keys.pixabay).then(r => results.push(...r)).catch(e => errors.push('视频(Pixabay)：'+e.message)));
   }
 
   await Promise.allSettled(jobs);
@@ -210,9 +260,9 @@ async function searchWikimedia(q){
     generator: 'search',
     gsrsearch: q + ' filetype:bitmap',
     gsrnamespace: '6',
-    gsrlimit: '30',
+    gsrlimit: '40',
     prop: 'imageinfo',
-    iiprop: 'url',
+    iiprop: 'url|size',
     iiurlwidth: '1280',
     format: 'json',
     origin: '*',
@@ -227,10 +277,22 @@ async function searchWikimedia(q){
     // thumburl（1280 宽）优先，其次原图 url
     const full = ii.thumburl || ii.url;
     if(!full) continue;
+    // 质量过滤：排除过小的图（< 300KB，通常是图标/示意图/小缩略图）
+    const size = ii.size || 0;
+    if(size < 300000) continue;
+    // 排除明显的非实拍：标题含 logo/icon/map/diagram/flag/coat 等
+    const title = (p.title || '').toLowerCase();
+    if(/logo|icon|map|diagram|flag|coat|seal|emblem|symbol|chart|graph|sign|stamp|poster|painting|portrait|drawing|sketch|illustration/.test(title)) continue;
+    // 排除非风景场景：机场/车站/酒店/售票处/博物馆/商场/医院/学校/政府等
+    if(/airport|station|hotel|museum|mall|shopping|hospital|school|university|government|office|ticket|entrance|gate|door|window|parking|bus|train|metro|subway|terminal|check-in|lounge|restaurant|food|shop|store|market|street view|road|highway|bridge over|tunnel/.test(title)) continue;
+    // 中文非风景词排除
+    if(/机场|车站|站房|酒店|宾馆|售票|售票处|博物馆|商场|医院|学校|大学|政府|办公室|入口|出口|大门|停车|公交|地铁|候机|餐厅|饭店|超市|商店|市场|街景|公路|高速|隧道|立板|立牌|门头|招牌|指示牌|标识牌|广告/.test(title)) continue;
     // 清理 URL 中的 query（utm 参数），得到干净的可下载地址
     const clean = full.split('?')[0];
-    out.push({ type:'图片', thumb: ii.thumburl || clean, url: clean, author: 'Wikimedia Commons' });
+    out.push({ type:'图片', thumb: ii.thumburl || clean, url: clean, author: 'Wikimedia Commons', title: p.title || '', size: size });
   }
+  // 按图片尺寸降序排序：大图通常是高清实拍风景，小图常是示意图/图标
+  out.sort((a, b) => (b.size || 0) - (a.size || 0));
   return out;
 }
 
@@ -279,7 +341,7 @@ function render(list){
     card.innerHTML =
       '<div class="media">'+media+'<span class="tag">'+item.type+'</span></div>'+
       '<div class="body">'+
-        '<div class="meta">'+escapeHtml(item.author||'')+'</div>'+
+        '<div class="meta">'+escapeHtml(item.title || item.author || '')+'</div>'+
         '<button class="btn '+(item.type==='视频'?'video':'')+'">'+ (item.type==='视频'?'🎬 保存视频':'💾 保存图片') +'</button>'+
       '</div>';
     grid.appendChild(card);
