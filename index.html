@@ -139,11 +139,20 @@ const UA = {};
 // ---------------- 工具函数 ----------------
 function $(id){ return document.getElementById(id); }
 
-function httpGet(url, headers){
-  return fetch(url, { headers }).then(r => {
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    return r.json();
-  });
+async function httpGet(url, headers){
+  const r = await fetch(url, { headers });
+  if(!r.ok){
+    let msg = 'HTTP '+r.status;
+    try{
+      const body = await r.json();
+      if(body && body.message) msg = body.message;
+      if(body && body.code) msg = body.code + (body.message ? ': '+body.message : '');
+    }catch(e){}
+    const err = new Error(msg);
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
 }
 
 // ---------------- 搜索 ----------------
@@ -161,17 +170,16 @@ async function search(){
   $('grid').innerHTML = '';
   const results = [];
   const jobs = [];
+  const errors = [];
 
   if(keys.pexels){
-    jobs.push(searchPexels(q, keys.pexels).then(r => results.push(...r)));
+    jobs.push(searchPexels(q, keys.pexels).then(r => results.push(...r)).catch(e => errors.push('Pexels：'+e.message)));
   }
   if(keys.pixabay){
-    jobs.push(searchPixabay(q, keys.pixabay).then(r => results.push(...r)));
+    jobs.push(searchPixabay(q, keys.pixabay).then(r => results.push(...r)).catch(e => errors.push('Pixabay：'+e.message)));
   }
 
-  try{
-    await Promise.allSettled(jobs);
-  }catch(e){}
+  await Promise.allSettled(jobs);
 
   let list = results;
   if(currentType) list = list.filter(x => x.type === currentType);
@@ -179,16 +187,25 @@ async function search(){
 
   if(!list.length){
     $('status').innerHTML = '';
-    $('grid').innerHTML = '<div class="empty">😕 没找到结果<br>换个关键词试试（如「海滩」「雪山」「古镇」）</div>';
+    let hint = '😕 没找到结果<br>换个关键词试试（如「海滩」「雪山」「古镇」）';
+    if(errors.length){
+      hint = '⚠️ 搜索出错<br>'+escapeHtml(errors.join('<br>'))+'<br>去右上角 ⚙️ 检查对应 Key 是否正确';
+    }
+    $('grid').innerHTML = '<div class="empty">'+hint+'</div>';
     return;
   }
-  $('status').innerHTML = '✅ 找到 '+list.length+' 条，点「保存」存入相册';
+  if(errors.length){
+    $('status').innerHTML = '✅ 找到 '+list.length+' 条（' + errors.length + ' 个来源出错：'+escapeHtml(errors.join('；'))+'）';
+  } else {
+    $('status').innerHTML = '✅ 找到 '+list.length+' 条，点「保存」存入相册';
+  }
   render(list);
 }
 
 async function searchPexels(q, key){
   const out = [];
   const headers = { 'Authorization': key };
+  let err = null;
   // 图片
   try{
     const d = await httpGet('https://api.pexels.com/v1/search?query='+encodeURIComponent(q)+'&per_page=20', headers);
@@ -196,7 +213,7 @@ async function searchPexels(q, key){
       const url = p.src.original || p.src.large2x || p.src.large;
       if(url) out.push({ type:'图片', thumb:p.src.medium, url, author:p.photographer });
     }
-  }catch(e){ console.warn('pexels img', e); }
+  }catch(e){ err = e; }
   // 视频
   try{
     const d = await httpGet('https://api.pexels.com/videos/search?query='+encodeURIComponent(q)+'&per_page=20', headers);
@@ -206,19 +223,22 @@ async function searchPexels(q, key){
       if(!file) file = (v.video_files||[])[0];
       if(file && file.link) out.push({ type:'视频', thumb:v.image, url:file.link, author:(v.user||{}).name });
     }
-  }catch(e){ console.warn('pexels vid', e); }
+  }catch(e){ if(!err) err = e; }
+  // 图片和视频都失败，且没有任何结果，才抛错（否则单侧失败不影响另一侧）
+  if(err && out.length === 0) throw err;
   return out;
 }
 
 async function searchPixabay(q, key){
   const out = [];
+  let err = null;
   // 图片
   try{
     const d = await httpGet('https://pixabay.com/api/?key='+key+'&q='+encodeURIComponent(q)+'&image_type=photo&per_page=20&min_width=1280&safesearch=true');
     for(const h of d.hits||[]){
       if(h.largeImageURL) out.push({ type:'图片', thumb:h.webformatURL, url:h.largeImageURL, author:h.user });
     }
-  }catch(e){ console.warn('pixabay img', e); }
+  }catch(e){ err = e; }
   // 视频
   try{
     const d = await httpGet('https://pixabay.com/api/videos/?key='+key+'&q='+encodeURIComponent(q)+'&video_type=film&per_page=20&min_width=1280&safesearch=true');
@@ -229,7 +249,8 @@ async function searchPixabay(q, key){
         out.push({ type:'视频', thumb:(v.large && v.large.thumbnail) || (v.medium && v.medium.thumbnail), url:best.url, author:h.user });
       }
     }
-  }catch(e){ console.warn('pixabay vid', e); }
+  }catch(e){ if(!err) err = e; }
+  if(err && out.length === 0) throw err;
   return out;
 }
 
