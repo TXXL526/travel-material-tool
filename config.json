@@ -1,0 +1,8 @@
+{
+  "pexels_api_key": "",
+  "pixabay_api_key": "",
+  "save_dir": "素材库",
+  "timeout": 30,
+  "min_width": 1280,
+  "per_page": 20
+}

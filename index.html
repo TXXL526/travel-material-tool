@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>旅行素材库</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --line:#e7e9ee; --text:#1b1e24;
+    --muted:#8a8f99; --accent:#2f6fed; --accent2:#23a55a; --chip:#eef2fb;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",Roboto,sans-serif;
+    background:var(--bg); color:var(--text); padding-bottom:40px;
+  }
+  header{
+    position:sticky; top:0; z-index:10; background:rgba(246,247,249,.92);
+    backdrop-filter:saturate(180%) blur(12px); padding:14px 16px 10px;
+    border-bottom:1px solid var(--line);
+  }
+  h1{font-size:19px; margin:0 0 10px; display:flex; align-items:center; justify-content:space-between;}
+  .gear{font-size:20px; cursor:pointer; color:var(--muted); padding:2px 4px;}
+  .search{display:flex; gap:8px;}
+  .search input{
+    flex:1; height:44px; border:1px solid var(--line); border-radius:12px;
+    padding:0 14px; font-size:16px; background:#fff; outline:none;
+  }
+  .search input:focus{border-color:var(--accent);}
+  .search button{
+    height:44px; padding:0 18px; border:none; border-radius:12px;
+    background:var(--accent); color:#fff; font-size:16px; font-weight:600; cursor:pointer;
+  }
+  .chips{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  .chip{
+    padding:7px 14px; border-radius:20px; background:var(--chip); color:#4a5160;
+    font-size:13px; cursor:pointer; border:1px solid transparent; user-select:none;
+  }
+  .chip.active{background:var(--accent); color:#fff; font-weight:600;}
+  .hint{font-size:12px; color:var(--muted); padding:10px 16px 0; line-height:1.5;}
+  #grid{display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:14px 16px;}
+  .card{background:var(--card); border-radius:14px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,.06); display:flex; flex-direction:column;}
+  .media{position:relative; width:100%; aspect-ratio:1/1; background:#eef0f4; overflow:hidden;}
+  .media img{width:100%; height:100%; object-fit:cover; display:block;}
+  .media video{width:100%; height:100%; object-fit:cover; display:block; background:#000;}
+  .tag{position:absolute; top:8px; left:8px; background:rgba(0,0,0,.55); color:#fff; font-size:11px; padding:3px 8px; border-radius:8px; backdrop-filter:blur(4px);}
+  .card .body{padding:9px 10px 10px; display:flex; flex-direction:column; gap:8px;}
+  .meta{font-size:11px; color:var(--muted); line-height:1.35; min-height:30px; overflow:hidden;}
+  .btn{
+    width:100%; height:38px; border:none; border-radius:10px; font-size:14px; font-weight:600;
+    cursor:pointer; background:var(--accent2); color:#fff;
+  }
+  .btn.video{background:#8b5cf6;}
+  #status{text-align:center; color:var(--muted); padding:20px; font-size:14px;}
+  .empty{padding:50px 20px; text-align:center; color:var(--muted); font-size:14px; line-height:1.7;}
+  /* 设置弹窗 */
+  .modal{position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:flex-end; z-index:50;}
+  .modal.show{display:flex;}
+  .sheet{width:100%; background:#fff; border-radius:20px 20px 0 0; padding:20px 18px calc(20px + env(safe-area-inset-bottom));}
+  .sheet h2{font-size:17px; margin:0 0 14px;}
+  .sheet label{font-size:13px; color:var(--muted); display:block; margin:12px 0 6px;}
+  .sheet input{width:100%; height:44px; border:1px solid var(--line); border-radius:10px; padding:0 12px; font-size:15px;}
+  .sheet .note{font-size:12px; color:var(--muted); line-height:1.6; margin-top:6px;}
+  .sheet .row{display:flex; gap:10px; margin-top:16px;}
+  .sheet .row button{flex:1; height:44px; border-radius:12px; border:none; font-size:15px; font-weight:600; cursor:pointer;}
+  .primary{background:var(--accent); color:#fff;}
+  .ghost{background:#eef0f4; color:#4a5160;}
+  a{color:var(--accent);}
+</style>
+</head>
+<body>
+<header>
+  <h1>🗺️ 旅行素材库 <span class="gear" id="gearBtn">⚙️</span></h1>
+  <div class="search">
+    <input id="q" type="search" placeholder="输入目的地，如：巴厘岛 / Santorini" enterkeyhint="search">
+    <button id="go">搜索</button>
+  </div>
+  <div class="chips" id="typeChips">
+    <span class="chip active" data-type="">全部</span>
+    <span class="chip" data-type="图片">图片</span>
+    <span class="chip" data-type="视频">视频</span>
+  </div>
+</header>
+
+<div class="hint" id="hint">
+  🔍 输入目的地关键词（中英文都行）后点搜索。<br>
+  💾 <b>图片</b>：点卡片里的「保存」，或长按图片选「存储图像」。<br>
+  🎬 <b>视频</b>：点「保存」，Safari 会打开视频，点右上角分享 → 「存储视频」，之后在剪映里从相册导入即可。
+</div>
+
+<div id="status"></div>
+<div id="grid"></div>
+
+<!-- 设置弹窗 -->
+<div class="modal" id="modal">
+  <div class="sheet">
+    <h2>⚙️ 设置 API Key</h2>
+    <label>Pexels API Key</label>
+    <input id="pexelsKey" type="text" placeholder="免费申请：pexels.com/api">
+    <label>Pixabay API Key</label>
+    <input id="pixabayKey" type="text" placeholder="免费申请：pixabay.com/api/docs">
+    <div class="note">
+      两个都填效果最好（素材更多）。都是免费额度，每个够日常用。
+      Key 只存在你手机浏览器里，不会上传到别处。
+    </div>
+    <div class="row">
+      <button class="ghost" id="closeBtn">取消</button>
+      <button class="primary" id="saveBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 你可以在这里直接填好 Key（可选，填了之后手机打开就不用再填）
+// ============================================================
+const DEFAULT_KEYS = {
+  pexels: "",   // 例如 "abc123..."
+  pixabay: "",  // 例如 "12345678-abc..."
+};
+
+const ls = {
+  get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+};
+
+function getKeys(){
+  return {
+    pexels: ls.get('pexelsKey') || DEFAULT_KEYS.pexels || '',
+    pixabay: ls.get('pixabayKey') || DEFAULT_KEYS.pixabay || '',
+  };
+}
+
+let currentType = '';
+const UA = {};
+
+// ---------------- 工具函数 ----------------
+function $(id){ return document.getElementById(id); }
+
+function httpGet(url, headers){
+  return fetch(url, { headers }).then(r => {
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  });
+}
+
+// ---------------- 搜索 ----------------
+async function search(){
+  const q = $('q').value.trim();
+  if(!q){ $('status').innerHTML = '请输入目的地关键词'; return; }
+  const keys = getKeys();
+  if(!keys.pexels && !keys.pixabay){
+    $('status').innerHTML = '⚠️ 还没设置 API Key，点右上角 ⚙️ 填入（免费申请，1 分钟搞定）';
+    openModal();
+    return;
+  }
+
+  $('status').innerHTML = '🔍 搜索中…';
+  $('grid').innerHTML = '';
+  const results = [];
+  const jobs = [];
+
+  if(keys.pexels){
+    jobs.push(searchPexels(q, keys.pexels).then(r => results.push(...r)));
+  }
+  if(keys.pixabay){
+    jobs.push(searchPixabay(q, keys.pixabay).then(r => results.push(...r)));
+  }
+
+  try{
+    await Promise.allSettled(jobs);
+  }catch(e){}
+
+  let list = results;
+  if(currentType) list = list.filter(x => x.type === currentType);
+  list = list.slice(0, 10);
+
+  if(!list.length){
+    $('status').innerHTML = '';
+    $('grid').innerHTML = '<div class="empty">😕 没找到结果<br>换个关键词试试（如「海滩」「雪山」「古镇」）</div>';
+    return;
+  }
+  $('status').innerHTML = '✅ 找到 '+list.length+' 条，点「保存」存入相册';
+  render(list);
+}
+
+async function searchPexels(q, key){
+  const out = [];
+  const headers = { 'Authorization': key };
+  // 图片
+  try{
+    const d = await httpGet('https://api.pexels.com/v1/search?query='+encodeURIComponent(q)+'&per_page=20', headers);
+    for(const p of d.photos||[]){
+      const url = p.src.original || p.src.large2x || p.src.large;
+      if(url) out.push({ type:'图片', thumb:p.src.medium, url, author:p.photographer });
+    }
+  }catch(e){ console.warn('pexels img', e); }
+  // 视频
+  try{
+    const d = await httpGet('https://api.pexels.com/videos/search?query='+encodeURIComponent(q)+'&per_page=20', headers);
+    for(const v of d.videos||[]){
+      let file = null;
+      for(const q of ['hd','sd']) { const f=(v.video_files||[]).find(f=>f.quality===q&&f.link); if(f){file=f;break;} }
+      if(!file) file = (v.video_files||[])[0];
+      if(file && file.link) out.push({ type:'视频', thumb:v.image, url:file.link, author:(v.user||{}).name });
+    }
+  }catch(e){ console.warn('pexels vid', e); }
+  return out;
+}
+
+async function searchPixabay(q, key){
+  const out = [];
+  // 图片
+  try{
+    const d = await httpGet('https://pixabay.com/api/?key='+key+'&q='+encodeURIComponent(q)+'&image_type=photo&per_page=20&min_width=1280&safesearch=true');
+    for(const h of d.hits||[]){
+      if(h.largeImageURL) out.push({ type:'图片', thumb:h.webformatURL, url:h.largeImageURL, author:h.user });
+    }
+  }catch(e){ console.warn('pixabay img', e); }
+  // 视频
+  try{
+    const d = await httpGet('https://pixabay.com/api/videos/?key='+key+'&q='+encodeURIComponent(q)+'&video_type=film&per_page=20&min_width=1280&safesearch=true');
+    for(const h of d.hits||[]){
+      const v = h.videos||{};
+      const best = v.large || v.medium || v.small;
+      if(best && best.url){
+        out.push({ type:'视频', thumb:(v.large && v.large.thumbnail) || (v.medium && v.medium.thumbnail), url:best.url, author:h.user });
+      }
+    }
+  }catch(e){ console.warn('pixabay vid', e); }
+  return out;
+}
+
+// ---------------- 渲染 ----------------
+function render(list){
+  const grid = $('grid');
+  grid.innerHTML = '';
+  for(const item of list){
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    let media;
+    if(item.type === '视频'){
+      media = '<video src="'+item.url+'" muted playsinline preload="metadata" poster="'+(item.thumb||'')+'"></video>';
+    }else{
+      media = '<img src="'+item.thumb+'?'+encodeURIComponent(item.url)+'" loading="lazy">';
+    }
+    // 图片用缩略图显示，保存时打开原图
+    const saveTarget = item.type==='图片' ? item.url : item.url;
+
+    card.innerHTML =
+      '<div class="media">'+media+'<span class="tag">'+item.type+'</span></div>'+
+      '<div class="body">'+
+        '<div class="meta">'+escapeHtml(item.author||'')+'</div>'+
+        '<button class="btn '+(item.type==='视频'?'video':'')+'">'+ (item.type==='视频'?'🎬 保存视频':'💾 保存图片') +'</button>'+
+      '</div>';
+    grid.appendChild(card);
+
+    // 保存逻辑
+    card.querySelector('.btn').onclick = () => save(item);
+
+    // 视频缩略图：点击播放
+    if(item.type==='视频'){
+      const v = card.querySelector('video');
+      card.querySelector('.media').onclick = () => { v.paused ? v.play() : v.pause(); };
+    }else{
+      // 图片：点击打开大图，便于长按保存
+      card.querySelector('.media').onclick = () => window.open(item.url, '_blank');
+    }
+  }
+}
+
+function escapeHtml(s){
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+async function save(item){
+  // 优先尝试 Web Share（iOS 可直接「存储视频/图像」）
+  try{
+    const resp = await fetch(item.url, { mode:'cors' });
+    if(resp.ok){
+      const blob = await resp.blob();
+      const ext = item.type==='视频' ? 'mp4' : 'jpg';
+      const file = new File([blob], 'material.'+ext, { type: blob.type });
+      if(navigator.canShare && navigator.canShare({ files:[file] })){
+        await navigator.share({ files:[file] });
+        return;
+      }
+    }
+  }catch(e){ /* CORS 拦截则走下面 */ }
+  // 兜底：新窗口打开，用户长按/分享保存
+  window.open(item.url, '_blank');
+}
+
+// ---------------- 交互 ----------------
+$('go').onclick = search;
+$('q').addEventListener('keydown', e => { if(e.key==='Enter') search(); });
+
+const chips = document.querySelectorAll('.chip');
+chips.forEach(c => c.onclick = () => {
+  chips.forEach(x => x.classList.remove('active'));
+  c.classList.add('active');
+  currentType = c.dataset.type;
+});
+
+function openModal(){
+  $('pexelsKey').value = getKeys().pexels;
+  $('pixabayKey').value = getKeys().pixabay;
+  $('modal').classList.add('show');
+}
+function closeModal(){ $('modal').classList.remove('show'); }
+$('gearBtn').onclick = openModal;
+$('closeBtn').onclick = closeModal;
+$('saveBtn').onclick = () => {
+  ls.set('pexelsKey', $('pexelsKey').value.trim());
+  ls.set('pixabayKey', $('pixabayKey').value.trim());
+  closeModal();
+  $('status').innerHTML = '✅ 已保存，开始搜索吧';
+};
+$('modal').addEventListener('click', e => { if(e.target === $('modal')) closeModal(); });
+
+// 打开时若没 key，自动提示
+if(!getKeys().pexels && !getKeys().pixabay){
+  setTimeout(openModal, 600);
+}
+</script>
+</body>
+</html>
