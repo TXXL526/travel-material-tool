@@ -254,18 +254,20 @@ async function search(){
   }
   // 视频：Pixabay，用英文/拼音关键词搜（中文搜失效）
   if(wantVideo && keys.pixabay){
-    jobs.push(searchPixabay(rq.en, keys.pixabay).then(r => results.push(...r)).catch(e => errors.push('视频(Pixabay)：'+e.message)));
+    jobs.push(searchPixabay(rq.en, keys.pixabay, rq.zh).then(r => results.push(...r)).catch(e => errors.push('视频(Pixabay)：'+e.message)));
   }
 
   await Promise.allSettled(jobs);
 
   let list = results;
   if(currentType) list = list.filter(x => x.type === currentType);
-  list = list.slice(0, 10);
+  list = list.slice(0, 50);
 
   if(!list.length){
     $('status').innerHTML = '';
-    let hint = '😕 免费图库没搜到「'+escapeHtml(q)+'」的素材<br>';
+    let hint = currentType === '视频'
+      ? '😕 未找到标签明确匹配「'+escapeHtml(q)+'」的视频，不用泛风景替代<br>'
+      : '😕 免费图库没搜到「'+escapeHtml(q)+'」的素材<br>';
     if(errors.length){
       hint = '⚠️ 搜索出错<br>'+escapeHtml(errors.join('<br>'))+'<br>';
     }
@@ -296,7 +298,7 @@ async function searchWikimedia(q, en){
       generator: 'search',
       gsrsearch: term + ' filetype:bitmap',
       gsrnamespace: '6',
-      gsrlimit: '40',
+      gsrlimit: '50',
       prop: 'imageinfo',
       iiprop: 'url|size',
       iiurlwidth: '1280',
@@ -364,28 +366,39 @@ async function searchWikimedia(q, en){
   return final.map(x => ({ type:'图片', thumb: x.thumb, url: x.url, author: 'Wikimedia Commons', title: x.title, size: x.size }));
 }
 
-async function searchPixabay(q, key){
+function normalizePlaceText(text){
+  return String(text || '').normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function matchesVideoDestination(tags, query, originalQuery){
+  const terms = new Set([query, originalQuery].filter(Boolean));
+  // Huangshan Mountain → Huangshan；不把通用的 mountain 当作目的地。
+  const specific = query.replace(/\s+(mountain|mountains|lake|national park|nature reserve)$/i, '').trim();
+  if(specific !== query && specific.length >= 4) terms.add(specific);
+  const normalizedTags = ' ' + normalizePlaceText(tags) + ' ';
+  return [...terms].some(term => {
+    const normalized = normalizePlaceText(term);
+    return normalized && normalizedTags.includes(' ' + normalized + ' ');
+  });
+}
+
+async function searchPixabay(q, key, originalQuery){
+  // 这里只负责视频，不再请求图片接口，也不拿泛山景凑够十条。
+  const params = new URLSearchParams({
+    key, q, video_type:'film', per_page:'50', min_width:'1280', safesearch:'true'
+  });
+  const d = await httpGet('https://pixabay.com/api/videos/?' + params.toString());
   const out = [];
-  let err = null;
-  // 图片
-  try{
-    const d = await httpGet('https://pixabay.com/api/?key='+key+'&q='+encodeURIComponent(q)+'&image_type=photo&per_page=20&min_width=1280&safesearch=true');
-    for(const h of d.hits||[]){
-      if(h.largeImageURL) out.push({ type:'图片', thumb:h.webformatURL, url:h.largeImageURL, author:h.user });
+  for(const h of d.hits || []){
+    if(!matchesVideoDestination(h.tags, q, originalQuery)) continue;
+    const v = h.videos || {};
+    const best = v.medium || v.large || v.small;
+    if(best && best.url){
+      out.push({ type:'视频', thumb:best.thumbnail, url:best.url,
+        author:h.user, title:'来源标签：' + h.tags, pageUrl:h.pageURL });
     }
-  }catch(e){ err = e; }
-  // 视频
-  try{
-    const d = await httpGet('https://pixabay.com/api/videos/?key='+key+'&q='+encodeURIComponent(q)+'&video_type=film&per_page=20&min_width=1280&safesearch=true');
-    for(const h of d.hits||[]){
-      const v = h.videos||{};
-      const best = v.large || v.medium || v.small;
-      if(best && best.url){
-        out.push({ type:'视频', thumb:(v.large && v.large.thumbnail) || (v.medium && v.medium.thumbnail), url:best.url, author:h.user });
-      }
-    }
-  }catch(e){ if(!err) err = e; }
-  if(err && out.length === 0) throw err;
+  }
   return out;
 }
 
@@ -413,6 +426,14 @@ function render(list){
         '<button class="btn '+(item.type==='视频'?'video':'')+'">'+ (item.type==='视频'?'🎬 保存视频':'💾 保存图片') +'</button>'+
       '</div>';
     grid.appendChild(card);
+    if(item.pageUrl){
+      const source = document.createElement('a');
+      source.href = item.pageUrl;
+      source.target = '_blank';
+      source.rel = 'noopener noreferrer';
+      source.textContent = '查看来源（标签不保证拍摄地点）';
+      card.querySelector('.body').appendChild(source);
+    }
 
     // 保存逻辑
     card.querySelector('.btn').onclick = () => save(item);
