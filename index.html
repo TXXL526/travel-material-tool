@@ -68,6 +68,8 @@
   .primary{background:var(--accent); color:#fff;}
   .ghost{background:#eef0f4; color:#4a5160;}
   a{color:var(--accent);}
+  .baidu-btn{display:inline-block;padding:11px 22px;background:#2932e1;color:#fff;border-radius:24px;font-size:15px;font-weight:600;text-decoration:none;box-shadow:0 2px 8px rgba(41,50,225,.3);}
+  .baidu-btn:active{opacity:.85;}
 </style>
 </head>
 <body>
@@ -156,6 +158,27 @@ const PLACE_ALIASES = {
   '海螺沟':'Hailuogou', '四姑娘山':'Siguniang Mountain', '若尔盖':'Zoige', '九曲黄河':'Yellow River Bend',
   '达古冰川':'Dagu Glacier', '毕棚沟':'Bipenggou', '四姑娘山':'Mount Siguniang',
   '木格措':'Mugecuo', '康定':'Kangding', '泸定桥':'Luding Bridge', '稻城亚丁':'Daocheng Yading Nature Reserve',
+  '万岁山':'Wansui Peak', '少林寺':'Shaolin Temple', '龙门石窟':'Longmen Grottoes',
+  '云冈石窟':'Yungang Grottoes', '白马寺':'White Horse Temple', '五台山':'Mount Wutai',
+  '普陀山':'Mount Putuo', '峨眉山':'Mount Emei', '乐山大佛':'Leshan Giant Buddha',
+  '都江堰':'Dujiangyan', '青城山':'Mount Qingcheng', '九华山':'Mount Jiuhua',
+  '张家界国家森林公园':'Zhangjiajie National Forest Park', '天门山':'Tianmen Mountain',
+  '黄龙':'Huanglong', '峨眉':'Emei', '大足石刻':'Dazu Rock Carvings',
+  '武隆':'Wulong', '金佛山':'Jinfo Mountain', '四面山':'Simian Mountain',
+  '千岛湖':'Qiandao Lake', '楠溪江':'Nanxi River', '雁荡山':'Yandang Mountain',
+  '莫干山':'Moganshan', '安吉':'Anji', '临安':'Linan', '天目山':'Tianmu Mountain',
+  '乌镇西栅':'Wuzhen Xizha', '西塘':'Xitang', '南浔':'Nanxun',
+  '宏村':'Hongcun', '西递':'Xidi', '屯溪':'Tunxi', '黟县':'Yixian',
+  '三清山':'Mount Sanqing', '龙虎山':'Mount Longhu', '龟峰':'Guifeng',
+  '明月山':'Mingyue Mountain', '武功山':'Wugong Mountain', '仙女湖':'Fairy Lake',
+  '庐山三叠泉':'Lushan Waterfall', '石钟山':'Shizhong Mountain',
+  '崂山':'Mount Lao', '趵突泉':'Baotu Spring', '泰山':'Mount Tai',
+  '蓬莱':'Penglai', '威海':'Weihai', '烟台':'Yantai', '青岛':'Qingdao',
+  '乳山':'Rushan', '日照':'Rizhao', '刘公岛':'Liugong Island',
+  '华山':'Mount Hua', '壶口瀑布':'Hukou Waterfall', '延安':'Yanan',
+  '大唐芙蓉园':'Tang Paradise', '大明宫':'Daming Palace', '钟楼':'Bell Tower Xian',
+  '鼓楼':'Drum Tower Xian', '回民街':'Muslim Quarter Xian', '城墙':'City Wall Xian',
+  '临潼':'Lintong', '华山北峰':'Huashan North Peak', '华山东峰':'Huashan East Peak',
 };
 
 function resolveQuery(raw){
@@ -199,6 +222,10 @@ async function httpGet(url, headers){
   return r.json();
 }
 
+function baiduLink(q){
+  return 'https://image.baidu.com/search/index?tn=baiduimage&word=' + encodeURIComponent(q);
+}
+
 // ---------------- 搜索 ----------------
 async function search(){
   const q = $('q').value.trim();
@@ -221,9 +248,9 @@ async function search(){
   // 解析：中文输入 → 图片用中文原词(Wikimedia)，视频用英文对照(Pixabay)
   const rq = resolveQuery(q);
 
-  // 图片：Wikimedia Commons（无需 key），中文搜索效果好
+  // 图片：Wikimedia Commons（无需 key），中文原词 + 英文对照双路搜索
   if(currentType === '' || currentType === '图片'){
-    jobs.push(searchWikimedia(rq.zh).then(r => results.push(...r)).catch(e => errors.push('图片(Wikimedia)：'+e.message)));
+    jobs.push(searchWikimedia(rq.zh, rq.en).then(r => results.push(...r)).catch(e => errors.push('图片(Wikimedia)：'+e.message)));
   }
   // 视频：Pixabay，用英文/拼音关键词搜（中文搜失效）
   if(wantVideo && keys.pixabay){
@@ -238,62 +265,103 @@ async function search(){
 
   if(!list.length){
     $('status').innerHTML = '';
-    let hint = '😕 没找到结果<br>换个关键词试试（如「海滩」「雪山」「古镇」）';
+    let hint = '😕 免费图库没搜到「'+escapeHtml(q)+'」的素材<br>';
     if(errors.length){
-      hint = '⚠️ 搜索出错<br>'+escapeHtml(errors.join('<br>'))+'<br>图片无需 Key；视频去右上角 ⚙️ 检查 Pixabay Key';
+      hint = '⚠️ 搜索出错<br>'+escapeHtml(errors.join('<br>'))+'<br>';
     }
-    $('grid').innerHTML = '<div class="empty">'+hint+'</div>';
+    hint += '小众景点可去百度图片找（注意版权）';
+    $('grid').innerHTML = '<div class="empty">'+hint+'</div>'+
+      '<div style="text-align:center;padding:10px 0 20px;"><a class="baidu-btn" href="'+baiduLink(q)+'" target="_blank" rel="noopener">🔍 去百度搜「'+escapeHtml(q)+'」</a></div>';
     return;
   }
   if(errors.length){
     $('status').innerHTML = '✅ 找到 '+list.length+' 条（' + errors.length + ' 个来源出错：'+escapeHtml(errors.join('；'))+'）';
   } else {
-    $('status').innerHTML = '✅ 找到 '+list.length+' 条，点「保存」存入相册';
+    $('status').innerHTML = '✅ 找到 '+list.length+' 条，点「保存」存入相册 · <a href="'+baiduLink(q)+'" target="_blank" rel="noopener" style="font-size:12px;color:#2f6fed;">百度找更多</a>';
   }
   render(list);
 }
 
-async function searchWikimedia(q){
-  const out = [];
-  const params = new URLSearchParams({
-    action: 'query',
-    generator: 'search',
-    gsrsearch: q + ' filetype:bitmap',
-    gsrnamespace: '6',
-    gsrlimit: '40',
-    prop: 'imageinfo',
-    iiprop: 'url|size',
-    iiurlwidth: '1280',
-    format: 'json',
-    origin: '*',
-  });
-  const url = 'https://commons.wikimedia.org/w/api.php?' + params.toString();
-  const headers = { 'User-Agent': 'travel-material-tool/1.0' };
-  const d = await httpGet(url, headers);
-  const pages = (d && d.query && d.query.pages) || {};
-  for(const pid of Object.keys(pages)){
-    const p = pages[pid];
-    const ii = (p.imageinfo || [{}])[0];
-    // thumburl（1280 宽）优先，其次原图 url
-    const full = ii.thumburl || ii.url;
-    if(!full) continue;
-    // 质量过滤：排除过小的图（< 300KB，通常是图标/示意图/小缩略图）
-    const size = ii.size || 0;
-    if(size < 300000) continue;
-    // 排除明显的非实拍：标题含 logo/icon/map/diagram/flag/coat 等
-    const title = (p.title || '').toLowerCase();
-    if(/logo|icon|map|diagram|flag|coat|seal|emblem|symbol|chart|graph|sign|stamp|poster|painting|portrait|drawing|sketch|illustration/.test(title)) continue;
-    // 排除非风景场景：机场/车站/酒店/售票处/博物馆/商场/医院/学校/政府等
-    if(/airport|station|hotel|museum|mall|shopping|hospital|school|university|government|office|ticket|entrance|gate|door|window|parking|bus|train|metro|subway|terminal|check-in|lounge|restaurant|food|shop|store|market|street view|road|highway|bridge over|tunnel/.test(title)) continue;
-    // 中文非风景词排除
-    if(/机场|车站|站房|酒店|宾馆|售票|售票处|博物馆|商场|医院|学校|大学|政府|办公室|入口|出口|大门|停车|公交|地铁|候机|餐厅|饭店|超市|商店|市场|街景|公路|高速|隧道|立板|立牌|门头|招牌|指示牌|标识牌|广告/.test(title)) continue;
-    // 清理 URL 中的 query（utm 参数），得到干净的可下载地址
-    const clean = full.split('?')[0];
-    out.push({ type:'图片', thumb: ii.thumburl || clean, url: clean, author: 'Wikimedia Commons', title: p.title || '', size: size });
+async function searchWikimedia(q, en){
+  // 双路搜索：中文原词 + 英文对照词，合并去重，提高精准度
+  const queries = [q];
+  if(en && en !== q) queries.push(en);
+
+  const seen = new Set();
+  const all = [];
+
+  for(const term of queries){
+    const params = new URLSearchParams({
+      action: 'query',
+      generator: 'search',
+      gsrsearch: term + ' filetype:bitmap',
+      gsrnamespace: '6',
+      gsrlimit: '40',
+      prop: 'imageinfo',
+      iiprop: 'url|size',
+      iiurlwidth: '1280',
+      format: 'json',
+      origin: '*',
+    });
+    const url = 'https://commons.wikimedia.org/w/api.php?' + params.toString();
+    const headers = { 'User-Agent': 'travel-material-tool/1.0' };
+    let d;
+    try{
+      d = await httpGet(url, headers);
+    }catch(e){
+      continue; // 单个词失败（如 too busy）不阻塞另一路
+    }
+    const pages = (d && d.query && d.query.pages) || {};
+    for(const pid of Object.keys(pages)){
+      const p = pages[pid];
+      const ii = (p.imageinfo || [{}])[0];
+      const full = ii.thumburl || ii.url;
+      if(!full) continue;
+      const title = p.title || '';
+      // 去重（同图两路都搜到）
+      if(seen.has(title)) continue;
+      seen.add(title);
+      all.push({ title, thumb: ii.thumburl || full.split('?')[0], url: full.split('?')[0], size: ii.size || 0 });
+    }
   }
-  // 按图片尺寸降序排序：大图通常是高清实拍风景，小图常是示意图/图标
-  out.sort((a, b) => (b.size || 0) - (a.size || 0));
-  return out;
+
+  // 过滤 + 相关性打分
+  const lowerQ = q.toLowerCase();
+  const enLower = (en || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const scored = [];
+  for(const item of all){
+    const t = item.title || '';
+    const tl = t.toLowerCase();
+    // 质量过滤：排除过小的图（< 300KB）
+    if(item.size < 300000) continue;
+    // 梗图/口号/表情包过滤：这些词大概率是政治口号图或表情包
+    if(/乌拉尔|同志万岁|伟大领袖|领袖|万岁|建国|毛泽东|习近平|邓小平|革命|口号|标语|宣传画|banner|slogan|meme|emoji|表情|动漫|卡通|动画|cartoon|anime|manga|cosplay/.test(t)) continue;
+    // 历史文物/年代图过滤：标题含 CE/BC/世纪 等
+    if(/\d+\s*(CE|BC|BCE)|世纪|公元|朝代|王朝|dynasty|century|-\s*\d+\s*(CE|BC)/.test(t)) continue;
+    // 非实拍过滤
+    if(/logo|icon|map|diagram|flag|coat|seal|emblem|symbol|chart|graph|sign|stamp|poster|painting|portrait|drawing|sketch|illustration|sculpture|monument|memorial|tomb|grave|cemetery|碑|墓|陵|刻石|摩崖|题跋|书法|拓片|碑刻|字画|书法作品/.test(tl)) continue;
+    // 非风景场景过滤
+    if(/airport|station|hotel|museum|mall|shopping|hospital|school|university|government|office|ticket|entrance|gate|door|window|parking|bus|train|metro|subway|terminal|check-in|lounge|restaurant|food|shop|store|market|street view|road|highway|tunnel/.test(tl)) continue;
+    if(/机场|车站|站房|酒店|宾馆|售票|售票处|博物馆|商场|医院|学校|大学|政府|办公室|入口|出口|大门|停车|公交|地铁|候机|餐厅|饭店|超市|商店|市场|街景|公路|高速|隧道|立板|立牌|门头|招牌|指示牌|标识牌|广告/.test(t)) continue;
+
+    // 相关性打分：标题含中文原词或英文对照词加分
+    let score = 0;
+    if(t.includes(q)) score += 100;
+    if(enLower && tl.replace(/[^a-z0-9]/g, '').includes(enLower)) score += 100;
+    // 标题里带 bridge/road/station 等场景词的降权
+    if(/bridge|road|station|airport|museum|temple|pagoda|monastery/.test(tl)) score -= 20;
+    scored.push({ ...item, score });
+  }
+
+  // 排序：相关性优先，同分数按尺寸降序
+  scored.sort((a, b) => (b.score - a.score) || (b.size - a.size));
+  // 智能过滤：若存在高相关图（score≥100），只保留高相关，剔除无关的低分图
+  const hasHigh = scored.some(x => x.score >= 100);
+  let final = scored;
+  if(hasHigh){
+    final = scored.filter(x => x.score >= 100);
+  }
+  return final.map(x => ({ type:'图片', thumb: x.thumb, url: x.url, author: 'Wikimedia Commons', title: x.title, size: x.size }));
 }
 
 async function searchPixabay(q, key){
